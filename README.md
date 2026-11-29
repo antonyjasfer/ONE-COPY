@@ -1,4 +1,4 @@
-﻿# One Copy — Did My Submission Go Through?
+# One Copy — Did My Submission Go Through?
 
 > **When the confirmation disappears, One Copy tests which recovery flow gets your work submitted exactly once.**
 
@@ -6,9 +6,12 @@
 **Hackathon Track** — Toggle Wars Track 01: Test Something Real
 
 - **Live App (Vercel + Render + Neon + Flagsmith Cloud)**: https://web-two-sigma-w7mbp23lzt.vercel.app/
-- **Demo Video (2:30)**: `[Demo Video Link — Coming Soon]`
+- **Demo Video (2:22)**: `[Demo Video Link — Coming Soon]`
 - **Flagsmith Production Experiment (`919`)**: https://app.flagsmith.com/project/56524/environment/kVfxWTvFU2vVKTnZrYFye6/experiments/919
 - **Hypothesis**: Prompting users to check submission status before retrying increases 60-second single-entry recovery (`single_entry_receipt_60s`) and reduces duplicate submissions (`duplicate_entry_created`) when HTTP replies or requests are lost.
+
+![Flagsmith Experiment 919 Winner Banner](docs/images/flagsmith_banner.png)
+![Flagsmith Experiment 919 Primary Results](docs/images/flagsmith_primary.png)
 
 ---
 
@@ -41,7 +44,7 @@ FastAPI Backend (redirect_slashes=False on Render)
 
 ### Integrity Safeguards
 
-- **Paired Failure Balancing (`HMAC-SHA256`)**: In [`api/app/allocation.py`](api/app/allocation.py), each trial is assigned `reply_lost` or `request_lost` deterministically in balanced pairs via `HMAC-SHA256(BALANCE_SECRET, f"{experiment}:{pair_index}")` with transactional `FOR UPDATE` row locks in `allocation_counters`. Every consecutive pair `(2k, 2k+1)` per arm receives one `reply_lost` and one `request_lost` in identical order across both arms (`75/75` in `control`, `76/75` in `check-status-first`).
+- **Paired Failure Balancing (`HMAC-SHA256`)**: In [`api/app/allocation.py`](api/app/allocation.py), each trial is assigned `reply_lost` or `request_lost` deterministically in balanced pairs via `HMAC-SHA256(BALANCE_SECRET, f"{experiment}:{pair_index}")` with transactional `FOR UPDATE` row locks in `allocation_counters`. Every consecutive pair `(2k, 2k+1)` per arm receives one `reply_lost` and one `request_lost` in identical order across both arms (`76/75` in `control`, `76/77` in `check-status-first` as of `2026-11-29T13:06:17Z`).
 - **Stable Identity & First-Party Cookie Proxy**: `POST /api/session` issues an HMAC-signed `HttpOnly` `oc_visitor` UUID cookie (`SameSite=Lax`, `Path=/`, `Secure` in production, 30-day TTL) proxied first-party through Vercel's `/api/*` rewrite. FastAPI runs with `FastAPI(redirect_slashes=False)` so `307` redirects never break proxied cookies. Exposures and conversion events join on `str(visitor_id)`.
 - **Double-Click & Refresh Idempotency**: Transport hiccups reuse the same `actionId` UUID (`actions` primary key `(trial_id, action_id)`), while `event_ledger` primary key `(trial_id, event_name)` guarantees `single_entry_receipt_60s` and `duplicate_entry_created` never fire twice on receipt page refresh.
 - **Visible-Tab Receipt Acknowledgment**: [`SubmissionRecovery.tsx`](web/src/components/SubmissionRecovery.tsx) gates `POST /api/receipts/{code}/displayed` behind both `IntersectionObserver` and `document.visibilityState === "visible"`, firing only when the receipt is actually visible in an active tab and within the server-enforced 60-second deadline.
@@ -80,11 +83,11 @@ flagsmith api api/v1/environments/<env-key>/experiments/<experiment-id>/start/ -
 
 ## Verified Results & Ground-Truth Reconciliation
 
-Snapshot captured at **`2026-11-27T05:37:04Z`** from Flagsmith Production Experiment `919` (managed ClickHouse warehouse `12902`, `last_error_at: null`) and `GET https://web-two-sigma-w7mbp23lzt.vercel.app/api/stats/summary` (Neon PostgreSQL):
+1:1 Flagsmith warehouse reconciliation snapshot captured at **`2026-11-27T05:37:04Z`** from Flagsmith Production Experiment `919` (managed ClickHouse warehouse `12902`, `last_error_at: null`) vs Neon PostgreSQL (`300` simulated + `1` initial live session), followed by the latest live Sunday Neon PostgreSQL snapshot captured at **`2026-11-29T13:06:17Z`** (`304` live exposures + `2` practice sessions after `+3` additional manual live verification runs):
 
-### Flagsmith Experiment `919` vs Neon Postgres
+### Flagsmith Experiment `919` vs Neon Postgres (1:1 Warehouse Snapshot, `2026-11-27T05:37:04Z`)
 
-| Metric / Count | Arm | Flagsmith (`919`) | Neon Postgres (`/api/stats/summary`) | Match |
+| Metric / Count | Arm | Flagsmith (`919`) | Neon Postgres (at `n = 301`) | Match |
 | --- | --- | ---: | ---: | --- |
 | **Exposures (`n`)** | `control` (`retry`) | **150** | **150** (`75 reply_lost` + `75 request_lost`) | Exact |
 | **Exposures (`n`)** | `check-status-first` (`check_status`) | **151** | **151** (`76 reply_lost` + `75 request_lost`) | Exact |
@@ -94,31 +97,31 @@ Snapshot captured at **`2026-11-27T05:37:04Z`** from Flagsmith Production Experi
 | **Guardrail (`duplicate_entry_created`)** | `check-status-first` | **0** (`0.0%`) | **0** (`0` + `0`) | Exact |
 | **Total Warehouse Events** | All live | **554** (`301 + 186 + 67`) | **554** | **0 dropped** |
 
-### Statistical Lift & Latency Summary
+### Statistical Lift & Live Latency Summary
 
-- **Flagsmith Bayesian Inference (`metric_id: 969`)**:
+- **Flagsmith Bayesian Inference (`metric_id: 969`, `n = 301` snapshot)**:
   - **Relative Lift**: **`+93.95%`** (`0.9395`)
   - **95% Credible Interval**: **`[+54.5%, +133.4%]`** (`[0.5447, 1.3342]`)
   - **Chance to Win**: **`99.9998%`** (`0.99999845`)
-- **Neon Postgres Overall (`liveTotalExposed = 301`, `practice = 1`)**:
-  - **Overall Primary Rate**: `61.79%`
-  - **Overall Duplicate Rate**: `22.26%`
-  - **Overall Abandonment Rate**: `15.95%`
-  - **Recovery Time**: **`p50 = 1.521s`**, **`p90 = 2.033s`**
+- **Live Neon Postgres Overall (`GET /api/stats/summary` at `2026-11-29T13:06:17Z`, `liveTotalExposed = 304`, `practice = 2`)**:
+  - **Overall Primary Rate**: `61.51%` (`187 / 304`: `63` in `retry` [`41.7%`], `124` in `check_status` [`81.0%`])
+  - **Overall Duplicate Rate**: `22.37%` (`68 / 304`: `68` in `retry` [`45.0%`], `0` in `check_status` [`0.0%`])
+  - **Overall Abandonment Rate**: `16.12%` (`49 / 304`)
+  - **Recovery Time**: **`p50 = 1.526s`**, **`p90 = 2.073s`**
 
-#### Breakdown by Arm & Failure Mode (Neon Postgres)
+#### Live Breakdown by Arm & Failure Mode (Neon Postgres at `2026-11-29T13:06:17Z`)
 
 | Variant | Failure Mode | Exposed | Primary (1 copy) | Duplicates (2+) | Abandoned | Primary Rate | Duplicate Rate |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `check_status` | `reply_lost` | 76 | 67 | 0 | 9 | 88.2% | 0.0% |
-| `check_status` | `request_lost` | 75 | 56 | 0 | 19 | 74.7% | 0.0% |
-| `retry` | `reply_lost` | 75 | 0 | 67 | 8 | 0.0% | 89.3% |
+| `check_status` | `request_lost` | 77 | 57 | 0 | 20 | 74.0% | 0.0% |
+| `retry` | `reply_lost` | 76 | 0 | 68 | 8 | 0.0% | 89.5% |
 | `retry` | `request_lost` | 75 | 63 | 0 | 12 | 84.0% | 0.0% |
 
 ### Transparent Disclosure (Simulated + Live Traffic)
 
 - Track 01 explicitly permits simulated traffic when real human volume is limited.
-- Alongside manual live session verification (`1` pre-existing `live` session and `1` `practice` session), **`300` end-to-end HTTP sessions** (each with an isolated `httpx.Client` cookie jar) were driven through the live deployed **Vercel -> Render -> Neon Postgres -> Flagsmith Cloud** stack using [`api/scripts/simulate_traffic.py`](api/scripts/simulate_traffic.py) (`--execute --seed 42 --sessions 300`).
+- Alongside manual live browser verification (`4` `live` sessions and `2` `practice` sessions as of `2026-11-29T13:06:17Z`), **`300` end-to-end HTTP sessions** (each with an isolated `httpx.Client` cookie jar) were driven through the live deployed **Vercel -> Render -> Neon Postgres -> Flagsmith Cloud** stack using [`api/scripts/simulate_traffic.py`](api/scripts/simulate_traffic.py) (`--execute --seed 42 --sessions 300`).
 - Modeled behavioral probabilities (deterministic per-visitor RNG from `--seed 42`):
   - **`control`**: `88%` click retry + display receipt; `12%` abandon without retrying.
   - **`check-status-first`**: `90%` check submission status (`10%` abandon immediately); when `found: true`, `95%` display receipt (`5%` close tab early); when `found: false`, `82%` proceed to retry + display receipt (`18%` abandon due to the extra step).
@@ -142,7 +145,7 @@ Copy `.env.example` to `.env` in the repository root and configure:
 | `APP_COHORT` | `qa` | Enrolled cohort label (`qa` in Development, `live` in Production) |
 | `COOKIE_SECRET` | `change-me-dev-cookie-secret-32-bytes-minimum` | HMAC secret for signing `oc_visitor` cookies |
 | `BALANCE_SECRET` | `change-me-dev-balance-secret-32-bytes-minimum` | HMAC secret for paired failure mode balancing |
-| `APP_ORIGIN` | `http://localhost:3000` | Comma-separated allowed browser origins for CSRF `Origin` checks |
+| `APP_ORIGIN` | `http://localhost:5173,http://localhost:3000` | Comma-separated allowed browser origins for CSRF `Origin` checks |
 | `ENVIRONMENT` | `development` | Runtime mode: `development`, `qa`, or `production` |
 
 ### Backend (`api/`)

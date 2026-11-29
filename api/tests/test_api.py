@@ -472,6 +472,40 @@ def test_fallback_and_unenrolled_run_in_practice_cohort_with_no_live_conversion(
             assert store.event_ledger[(trial_id, "single_entry_receipt_60s")]["dispatch_state"] == "skipped_practice"
 
 
+def test_post_experiment_rollout_honors_enabled_variant_without_live_enrollment():
+    flag = make_flag("check-status-first", "check_status", in_experiment=False, enabled=True)
+    app, store, sdk, _clock = build_client(flag, first_mode="reply_lost")
+    with TestClient(app) as client:
+        trial_id = start_session_and_trial(client, "Post-experiment rollout")
+        init_resp = client.post(
+            f"/api/trials/{trial_id}/submit",
+            json={"actionId": str(uuid4()), "intent": "initial"},
+            headers={"Origin": ORIGIN},
+        )
+        assert init_resp.status_code == 202
+        assert init_resp.json()["variant"] == "check_status"
+        assert store.trials[trial_id]["cohort"] == "practice"
+
+        check_resp = client.post(
+            f"/api/trials/{trial_id}/check-status",
+            json={"actionId": str(uuid4())},
+            headers={"Origin": ORIGIN},
+        )
+        assert check_resp.status_code == 200
+        code = check_resp.json()["receiptCode"]
+        disp = client.post(
+            f"/api/receipts/{code}/displayed",
+            json={"actionId": str(uuid4())},
+            headers={"Origin": ORIGIN},
+        )
+        assert disp.status_code == 200
+        assert disp.json()["state"] == "finished"
+        assert disp.json()["finalEntryCount"] == 1
+        assert sdk.exposures == []
+        assert sdk.events == []
+        assert store.event_ledger[(trial_id, "single_entry_receipt_60s")]["dispatch_state"] == "skipped_practice"
+
+
 def test_security_origin_redirect_slashes_ownership_and_summary():
     flag = make_flag("check-status-first", "check_status")
     app, store, sdk, clock = build_client(flag, first_mode="reply_lost", environment="production")

@@ -468,6 +468,14 @@ body {
   text-align: right;
 }
 
+.judge-note {
+  margin: 0;
+  padding: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
 .mono {
   font-family: var(--font-mono);
 }

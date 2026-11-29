@@ -21,3 +21,7 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local demo video assets & recordings (excluded from git)
+demo_assets/
+*.mp4

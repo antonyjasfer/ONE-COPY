@@ -27,6 +27,8 @@ export function JudgeFooter({
   serverSynced,
   serverOffsetMs,
 }: JudgeFooterProps) {
+  const isTerminal = trialState === "finished" || trialState === "expired";
+
   return (
     <footer className="judge-footer">
       <details className="judge-details">
@@ -59,6 +61,11 @@ export function JudgeFooter({
             <dd className="mono">{trialState ?? "ready"}</dd>
           </div>
         </dl>
+        {isTerminal && (
+          <p className="judge-note">
+            To test the other Flagsmith variant, open a fresh Incognito window for a new visitor ID.
+          </p>
+        )}
       </details>
     </footer>
   );

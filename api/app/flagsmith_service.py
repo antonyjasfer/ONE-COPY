@@ -109,24 +109,28 @@ class FlagsmithService:
         experiment = getattr(flag, "experiment", None)
         in_experiment = bool(experiment and getattr(experiment, "in_experiment", False))
         raw_value = str(getattr(flag, "value", "retry") or "retry")
+        variant: VariantName = "check_status" if raw_value == "check_status" else "retry"
+        is_enabled = bool(getattr(flag, "enabled", False))
 
         is_enrolled = (
             (not is_default)
-            and bool(getattr(flag, "enabled", False))
+            and is_enabled
             and in_experiment
             and (flag_variant is not None)
         )
 
         if not is_enrolled:
+            rolled_out_variant: VariantName = (
+                variant if (not is_default and is_enabled) else "retry"
+            )
             return FlagEvaluation(
                 cohort="practice",
-                variant="retry",
+                variant=rolled_out_variant,
                 flag_variant_key=flag_variant,
                 is_default=is_default,
                 in_experiment=in_experiment,
             )
 
-        variant: VariantName = "check_status" if raw_value == "check_status" else "retry"
         return FlagEvaluation(
             cohort=enrolled_cohort,
             variant=variant,
