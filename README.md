@@ -6,7 +6,7 @@
 **Hackathon Track** — Toggle Wars Track 01: Test Something Real
 
 - **Live App (Vercel + Render + Neon + Flagsmith Cloud)**: https://web-two-sigma-w7mbp23lzt.vercel.app/
-- **Demo Video (2:22)**: `[Demo Video Link — Coming Soon]`
+- **Demo Video (2:28)**: https://youtu.be/fYIDrTEO3YQ
 - **Flagsmith Production Experiment (`919`)**: https://app.flagsmith.com/project/56524/environment/kVfxWTvFU2vVKTnZrYFye6/experiments/919
 - **Hypothesis**: Prompting users to check submission status before retrying increases 60-second single-entry recovery (`single_entry_receipt_60s`) and reduces duplicate submissions (`duplicate_entry_created`) when HTTP replies or requests are lost.
 
